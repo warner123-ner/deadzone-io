@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DEADZONE.IO — Tactical 3D Multiplayer FPS</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <script src="/socket.io/socket.io.js"></script>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <div id="critical-vignette" class="hidden"></div>
+  <div id="floating-damage-layer"></div>
+
+  <div id="sniper-scope" class="hidden">
+    <div class="scope-vignette"></div>
+    <div class="scope-lens">
+      <div class="scope-line horizontal"></div>
+      <div class="scope-line vertical"></div>
+      <div class="scope-center-dot"></div>
+    </div>
+  </div>
+
+  <div id="respawn-overlay" class="hidden">
+    <div class="respawn-card">
+      <div class="respawn-title">ANDA DIELIMINASI</div>
+      <div id="respawn-killer" class="respawn-sub">Oleh: —</div>
+      <div class="respawn-timer">Respawn dalam <span id="respawn-countdown">3</span> detik...</div>
+    </div>
+  </div>
+
+  <div id="match-end-overlay" class="hidden">
+    <div class="end-card">
+      <div id="end-result-badge" class="end-badge victory">VICTORY</div>
+      <div id="end-reason" class="end-reason">Batas Skor Tercapai</div>
+
+      <div class="end-score-row">
+        <div class="end-team blue">
+          <span>TIM BIRU</span>
+          <strong id="end-score-blue">0</strong>
+        </div>
+        <div class="end-vs">VS</div>
+        <div class="end-team red">
+          <span>TIM MERAH</span>
+          <strong id="end-score-red">0</strong>
+        </div>
+      </div>
+
+      <div class="mvp-box">
+        <div class="mvp-crown">★ MATCH MVP ★</div>
+        <div id="mvp-name" class="mvp-name">—</div>
+        <div id="mvp-stats" class="mvp-stats">0 Kills • 0 Deaths</div>
+      </div>
+
+      <div class="end-actions">
+        <button id="play-again-btn" type="button" class="action-btn primary">PLAY AGAIN</button>
+        <button id="end-leave-btn" type="button" class="action-btn secondary">KELUAR ROOM</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="scoreboard-overlay" class="hidden">
+    <div class="scoreboard-card">
+      <div class="sb-header">
+        <div>
+          <span class="sb-title">PAPAN SKOR</span>
+          <span id="sb-room-info" class="sb-room-info">ROOM — • 4v4</span>
+        </div>
+        <div class="sb-hint">Lepas [TAB] untuk menutup</div>
+      </div>
+
+      <div class="sb-teams">
+        <div class="sb-team-col blue">
+          <div class="sb-team-header">
+            <span>TIM BIRU</span>
+            <span id="sb-score-blue" class="sb-team-score">0</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Pemain</th><th>Senjata</th><th>K</th><th>D</th><th>Status</th></tr>
+            </thead>
+            <tbody id="sb-body-blue"></tbody>
+          </table>
+        </div>
+
+        <div class="sb-team-col red">
+          <div class="sb-team-header">
+            <span>TIM MERAH</span>
+            <span id="sb-score-red" class="sb-team-score">0</span>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Pemain</th><th>Senjata</th><th>K</th><th>D</th><th>Status</th></tr>
+            </thead>
+            <tbody id="sb-body-red"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="hud" class="hidden">
+    <div id="match-banner">
+      <div class="team-pill blue">
+        <span class="t-label">BIRU</span>
+        <span id="hud-score-blue" class="t-score">0</span>
+      </div>
+      <div class="room-pill">
+        <div id="hud-match-timer" class="match-timer">05:00</div>
+        <div class="room-sub">
+          <span id="hud-room-code">ROOM: -----</span> •
+          <span id="hud-mode-badge">FIRST TO 50</span>
+        </div>
+      </div>
+      <div class="team-pill red">
+        <span id="hud-score-red" class="t-score">0</span>
+        <span class="t-label">MERAH</span>
+      </div>
+    </div>
+
+    <div id="telemetry-panel">
+      <div class="stat-row">
+        <span class="label">FPS</span>
+        <span id="fps-value" class="value">60</span>
+      </div>
+      <div class="stat-row">
+        <span class="label">PING</span>
+        <span id="ping-value" class="value ping-good">0 ms</span>
+      </div>
+      <div class="stat-row">
+        <span class="label">POS</span>
+        <span id="pos-value" class="value">0.0, 0.0, 0.0</span>
+      </div>
+    </div>
+
+    <div id="kill-feed"></div>
+
+    <div id="crosshair">
+      <span class="tick top"></span>
+      <span class="tick right"></span>
+      <span class="tick bottom"></span>
+      <span class="tick left"></span>
+      <span class="dot"></span>
+      <div id="hitmarker" class="hidden">
+        <span class="hm tl"></span>
+        <span class="hm tr"></span>
+        <span class="hm bl"></span>
+        <span class="hm br"></span>
+      </div>
+    </div>
+
+    <div id="combat-feed"></div>
+
+    <div id="status-panel">
+      <div class="hp-header">
+        <span id="hud-team-badge" class="team-badge blue">TIM BIRU</span>
+        <span id="hp-value" class="hp-num">100 / 100</span>
+      </div>
+      <div class="hp-bar-wrap">
+        <div id="hp-bar" class="hp-bar"></div>
+      </div>
+      <div class="move-row">
+        <div class="mode-badge" id="move-state">READY</div>
+        <div class="speed-bar-wrap">
+          <div id="speed-bar" class="speed-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="ammo-panel">
+      <div class="weapon-meta">
+        <span id="hud-weapon-name">M4A1 TACTICAL</span>
+        <span id="hud-fire-mode" class="fire-mode-badge">AUTO</span>
+      </div>
+      <div class="ammo-readout">
+        <span id="ammo-current">30</span>
+        <span class="ammo-sep">/</span>
+        <span id="ammo-max" class="ammo-max">30</span>
+      </div>
+      <div id="reload-hint" class="reload-hint hidden">TEKAN [R] RELOAD</div>
+      <div id="reload-bar-wrap" class="reload-bar-wrap hidden">
+        <div id="reload-bar" class="reload-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="blocker">
+    <div class="menu-card">
+      <div class="menu-top-bar">
+        <div class="badge">DEADZONE.IO • MULTIPLAYER FPS</div>
+        <button id="toggle-settings-btn" type="button" class="settings-nav-btn">⚙ PENGATURAN</button>
+      </div>
+      <h1>DEADZONE<span>.IO</span></h1>
+
+      <div id="settings-section" class="hidden">
+        <div class="settings-header">
+          <span>PENGATURAN PERFORMA &amp; KONTROL</span>
+          <button id="reset-settings-btn" type="button" class="mini-btn">RESET DEFAULT</button>
+        </div>
+
+        <div class="settings-grid">
+          <div class="setting-row">
+            <label for="sens-slider">Mouse Sensitivity <strong id="sens-value">1.0</strong></label>
+            <input id="sens-slider" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="setting-row">
+            <label for="fov-slider">Field of View (FOV) <strong id="fov-value">78°</strong></label>
+            <input id="fov-slider" type="range" min="70" max="110" step="1" value="78" />
+          </div>
+          <div class="setting-row">
+            <label for="vol-slider">Volume Suara <strong id="vol-value">80%</strong></label>
+            <input id="vol-slider" type="range" min="0" max="100" step="5" value="80" />
+          </div>
+          <div class="setting-row">
+            <label>Kualitas Grafik (Bayangan &amp; Bloom)</label>
+            <div class="quality-pills" id="quality-selector">
+              <button type="button" class="quality-pill" data-quality="low">LOW (Ringan)</button>
+              <button type="button" class="quality-pill active" data-quality="medium">MEDIUM</button>
+              <button type="button" class="quality-pill" data-quality="high">HIGH (Bloom+)</button>
+            </div>
+          </div>
+        </div>
+
+        <button id="close-settings-btn" type="button" class="action-btn primary full-w">SIMPAN &amp; KEMBALI</button>
+      </div>
+
+      <div id="main-menu-content">
+        <div id="lobby-section">
+          <div class="input-group">
+            <label for="nickname-input">Nama Pemain (Nickname)</label>
+            <input id="nickname-input" type="text" maxlength="16" placeholder="Masukkan nama Anda..." />
+          </div>
+
+          <div class="lobby-actions">
+            <div class="lobby-box">
+              <div class="box-title">BUAT ROOM BARU</div>
+              <div class="mode-pills" id="mode-selector">
+                <button type="button" class="mode-pill active" data-mode="1v1">1v1 (20 Kills)</button>
+                <button type="button" class="mode-pill" data-mode="4v4">4v4 (50 Kills)</button>
+              </div>
+              <button id="create-room-btn" type="button" class="action-btn primary">BUAT ROOM</button>
+            </div>
+
+            <div class="lobby-box">
+              <div class="box-title">GABUNG DENGAN KODE</div>
+              <input id="room-code-input" type="text" maxlength="6" placeholder="KODE (cth: AB12C)" />
+              <button id="join-room-btn" type="button" class="action-btn secondary">GABUNG ROOM</button>
+            </div>
+          </div>
+
+          <div id="lobby-error" class="lobby-error hidden"></div>
+        </div>
+
+        <div id="room-ready-section" class="hidden">
+          <div class="active-room-bar">
+            <div>
+              <span class="ar-label">KODE ROOM:</span>
+              <strong id="menu-room-code">-----</strong>
+              <button id="copy-code-btn" type="button" class="mini-btn">SALIN</button>
+            </div>
+            <div class="ar-meta">
+              <span id="menu-room-mode">4v4</span> •
+              <span id="menu-team-label" class="team-text blue">TIM BIRU</span>
+            </div>
+            <button id="leave-room-btn" type="button" class="mini-btn danger">KELUAR</button>
+          </div>
+
+          <div class="weapon-selector" id="weapon-selector">
+            <button type="button" class="weapon-card active" data-weapon="ar">
+              <div class="w-tag">OTOMATIS</div>
+              <div class="w-title">Assault Rifle</div>
+              <div class="w-sub">M4A1 Tactical</div>
+              <div class="w-stats"><span>DMG <b>26</b></span><span>MAG <b>30</b></span></div>
+            </button>
+
+            <button type="button" class="weapon-card" data-weapon="sniper">
+              <div class="w-tag sniper">ZOOM SCOPE</div>
+              <div class="w-title">Sniper Rifle</div>
+              <div class="w-sub">AWP-X Precision</div>
+              <div class="w-stats"><span>DMG <b>100</b></span><span>MAG <b>5</b></span></div>
+            </button>
+
+            <button type="button" class="weapon-card" data-weapon="smg">
+              <div class="w-tag smg">RAPID FIRE</div>
+              <div class="w-title">SMG</div>
+              <div class="w-sub">Vector-9</div>
+              <div class="w-stats"><span>DMG <b>18</b></span><span>MAG <b>36</b></span></div>
+            </button>
+          </div>
+
+          <div class="controls-grid">
+            <div class="control-item"><kbd>KLIK KIRI / KANAN</kbd><span>Tembak / ADS &amp; Scope</span></div>
+            <div class="control-item"><kbd>C / SPACE / SHIFT</kbd><span>Slide, Bunny-Hop, Sprint</span></div>
+            <div class="control-item"><kbd>R / TAB</kbd><span>Reload / Papan Skor</span></div>
+            <div class="control-item"><kbd>ESC</kbd><span>Pengaturan &amp; Ganti Senjata</span></div>
+          </div>
+
+          <button id="play-btn" type="button">MASUK ARENA</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="client.js"></script>
+</body>
+</html>

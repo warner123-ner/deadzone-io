@@ -1,0 +1,16 @@
+{
+  "name": "deadzone-io-fps",
+  "version": "1.0.0",
+  "description": "Game FPS 3D Multiplayer Web (Three.js + Express + Socket.io)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
